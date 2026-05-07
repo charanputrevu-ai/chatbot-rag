@@ -12,6 +12,7 @@ from app.schemas.chat import (
     ChatThreadCreateRequest,
     ChatThreadDetailResponse,
     ChatThreadResponse,
+    ChatThreadUpdateTitleRequest,
 )
 from app.services.chat_service import (
     create_chat_thread,
@@ -20,6 +21,7 @@ from app.services.chat_service import (
     list_chat_threads,
     stream_chat,
     stream_chat_for_thread,
+    update_chat_thread_title,
 )
 
 router = APIRouter()
@@ -86,6 +88,22 @@ async def remove_chat_session(
             detail={"error": "not_found", "message": "Chat session not found"},
         )
     return {"deleted": True}
+
+
+@router.put("/chat/sessions/{thread_id}/title", response_model=ChatThreadResponse)
+async def update_chat_session_title(
+    thread_id: UUID,
+    request: ChatThreadUpdateTitleRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ChatThreadResponse:
+    thread = await update_chat_thread_title(db, current_user, thread_id, request.title)
+    if thread is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": "not_found", "message": "Chat session not found"},
+        )
+    return ChatThreadResponse.model_validate(thread)
 
 
 @router.post("/chat/sessions/{thread_id}/messages")

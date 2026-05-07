@@ -161,6 +161,24 @@ export async function deleteChatSession(sessionId: string): Promise<void> {
   }
 }
 
+export async function updateChatSessionTitle(sessionId: string, title: string): Promise<ChatSession> {
+  const response = await fetch(`${API_BASE_URL}/api/chat/sessions/${sessionId}/title`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ title }),
+  })
+
+  if (!response.ok) {
+    const text = await response.text()
+    throw new Error(text || 'Failed to update chat session title')
+  }
+
+  return (await response.json()) as ChatSession
+}
+
 export async function streamChatInSession(
   sessionId: string,
   prompt: string,

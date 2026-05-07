@@ -319,6 +319,17 @@ async def delete_chat_thread(db: AsyncSession, user: User, thread_id: UUID) -> b
     return True
 
 
+async def update_chat_thread_title(db: AsyncSession, user: User, thread_id: UUID, new_title: str) -> ChatThread | None:
+    thread = await get_chat_thread(db, user, thread_id)
+    if thread is None:
+        return None
+    thread.title = new_title
+    thread.updated_at = datetime.now(UTC)
+    await db.commit()
+    await db.refresh(thread)
+    return thread
+
+
 async def stream_chat_for_thread(
     db: AsyncSession,
     thread: ChatThread,

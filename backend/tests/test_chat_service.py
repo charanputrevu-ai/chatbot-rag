@@ -103,10 +103,10 @@ import types
 
 @pytest.mark.asyncio
 async def test_list_chat_threads(monkeypatch):
+    class FakeScalars:
+        def all(self): return []
     class FakeResult:
-        def scalars(self):
-            class S: def all(self): return []
-            return S()
+        def scalars(self): return FakeScalars()
     class FakeDB:
         async def execute(self, q): return FakeResult()
         async def commit(self): pass
@@ -140,19 +140,24 @@ async def test_get_chat_thread(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_delete_chat_thread(monkeypatch):
+    async def fake_get(db, user, tid): return "thread"
+    monkeypatch.setattr(chat_service, "get_chat_thread", fake_get)
     class FakeDB:
-        async def execute(self, q): return types.SimpleNamespace(scalar_one_or_none=lambda: "thread")
         async def commit(self): pass
         async def delete(self, t): pass
-    monkeypatch.setattr(chat_service, "get_chat_thread", lambda db, user, tid: "thread")
     user = types.SimpleNamespace(id=1)
     result = await chat_service.delete_chat_thread(FakeDB(), user, 1)
     assert result is True
 
 @pytest.mark.asyncio
 async def test_stream_chat_for_thread(monkeypatch):
+    class FakeScalars:
+        def all(self): return []
+    class FakeResult:
+        def scalars(self): return FakeScalars()
+        def scalar_one_or_none(self): return None
     class FakeDB:
-        async def execute(self, q): return types.SimpleNamespace(scalar_one_or_none=lambda: None)
+        async def execute(self, q): return FakeResult()
         def add(self, obj): pass
         async def commit(self): pass
     class FakeThread:

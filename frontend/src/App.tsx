@@ -15,6 +15,7 @@ import {
   listChatSessions,
   logout,
   streamChatInSession,
+  updateChatSessionTitle,
   type AuthUser,
   type ChatSession,
 } from './lib/api'
@@ -37,6 +38,8 @@ function App() {
   const [isAuthLoading, setIsAuthLoading] = useState(true)
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
+  const [editingTitle, setEditingTitle] = useState('')
 
   const mapApiMessages = (apiMessages: Array<{ id: string; role: 'user' | 'assistant'; content: string }>) =>
     apiMessages.map((item) => ({
@@ -206,6 +209,36 @@ function App() {
     }
   }
 
+  const handleStartEditTitle = (sessionId: string, currentTitle: string) => {
+    setEditingSessionId(sessionId)
+    setEditingTitle(currentTitle)
+  }
+
+  const handleSaveTitle = async () => {
+    if (!editingSessionId || !editingTitle.trim()) {
+      setEditingSessionId(null)
+      setEditingTitle('')
+      return
+    }
+
+    try {
+      const updated = await updateChatSessionTitle(editingSessionId, editingTitle.trim())
+      setSessions((prev) =>
+        prev.map((s) => (s.id === editingSessionId ? updated : s))
+      )
+    } catch {
+      setError('Unable to update chat title.')
+    } finally {
+      setEditingSessionId(null)
+      setEditingTitle('')
+    }
+  }
+
+  const handleCancelEdit = () => {
+    setEditingSessionId(null)
+    setEditingTitle('')
+  }
+
   const markdownComponents: Components = {
     table: ({ children }) => (
       <div className="my-3 overflow-x-auto rounded-xl border border-white/10">
@@ -334,19 +367,51 @@ function App() {
                       : 'border-white/10 bg-slate-800/70'
                   } ${deletingSessionId === session.id ? 'chat-tile-deleting' : ''}`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => void handleOpenChat(session.id)}
-                    className="w-full text-left"
-                    disabled={deletingSessionId === session.id}
-                  >
-                    <p className="truncate text-sm font-semibold text-slate-100">
-                      {isSidebarCollapsed ? session.title.charAt(0).toUpperCase() : session.title}
-                    </p>
-                    {!isSidebarCollapsed ? (
-                      <p className="mt-1 truncate text-xs text-slate-400">{session.summary || 'No summary yet'}</p>
-                    ) : null}
-                  </button>
+                  <div className="flex items-center justify-between">
+                    {editingSessionId === session.id ? (
+                      <input
+                        type="text"
+                        value={editingTitle}
+                        onChange={(e) => setEditingTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            void handleSaveTitle()
+                          } else if (e.key === 'Escape') {
+                            handleCancelEdit()
+                          }
+                        }}
+                        onBlur={() => void handleSaveTitle()}
+                        className="flex-1 truncate bg-transparent text-sm font-semibold text-slate-100 outline-none"
+                        autoFocus
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenChat(session.id)}
+                        className="flex-1 text-left"
+                        disabled={deletingSessionId === session.id}
+                      >
+                        <p className="truncate text-sm font-semibold text-slate-100">
+                          {isSidebarCollapsed ? session.title.charAt(0).toUpperCase() : session.title}
+                        </p>
+                      </button>
+                    )}
+                    {!isSidebarCollapsed && editingSessionId !== session.id && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditTitle(session.id, session.title)}
+                        className="ml-2 text-slate-400 hover:text-slate-200"
+                        aria-label="Edit title"
+                      >
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                  {!isSidebarCollapsed ? (
+                    <p className="mt-1 truncate text-xs text-slate-400">{session.summary || 'No summary yet'}</p>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => void handleDeleteChat(session.id)}
