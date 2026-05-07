@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  margin: 0;
+}
+
+.chat-tile-deleting {
+  opacity: 0.88;
+  transform: scale(0.99);
+}
+
+.chat-tile-deleting::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    120deg,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(255, 255, 255, 0.25) 48%,
+    rgba(255, 255, 255, 0) 75%
+  );
+  animation: tile-shimmer 1s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes tile-shimmer {
+  0% {
+    transform: translateX(-65%) rotate(8deg);
+  }
+  100% {
+    transform: translateX(65%) rotate(8deg);
+  }
+}
