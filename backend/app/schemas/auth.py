@@ -18,3 +18,14 @@ class UserResponse(BaseModel):
 
 class LogoutResponse(BaseModel):
     message: str
+
+
+class SignupRequest(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str

@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.security import hash_password, verify_password
 from app.models.user import User
 
 GOOGLE_AUTH_BASE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -27,6 +28,10 @@ def _get_missing_google_settings() -> list[str]:
     if not settings.GOOGLE_REDIRECT_URI:
         missing.append("GOOGLE_REDIRECT_URI")
     return missing
+
+
+def _is_allowed_domain(email: str) -> bool:
+    return email.lower().endswith(f"@{ALLOWED_ORG_DOMAIN}")
 
 
 def build_google_auth_url(state: str) -> str:
@@ -80,10 +85,6 @@ async def fetch_token_info(id_token: str) -> dict[str, Any]:
         raise AuthServiceError("Failed to validate Google ID token")
 
     return response.json()
-
-
-def _is_allowed_domain(email: str) -> bool:
-    return email.lower().endswith(f"@{ALLOWED_ORG_DOMAIN}")
 
 
 def validate_google_user(token_info: dict[str, Any]) -> dict[str, str]:
@@ -141,4 +142,42 @@ async def upsert_google_user(db: AsyncSession, profile: dict[str, str]) -> User:
 
     await db.commit()
     await db.refresh(user)
+    return user
+
+
+async def signup_user(db: AsyncSession, email: str, password: str, full_name: str) -> User:
+    """Register a new user with email and password."""
+    if not _is_allowed_domain(email):
+        raise AuthServiceError("Only amzur.com employees can sign up")
+
+    # Check if user already exists
+    result = await db.execute(select(User).where(User.email == email))
+    existing_user = result.scalar_one_or_none()
+    if existing_user:
+        raise AuthServiceError("User with this email already exists")
+
+    # Create new user with hashed password
+    hashed_pwd = hash_password(password)
+    user = User(
+        email=email,
+        full_name=full_name,
+        hashed_password=hashed_pwd,
+    )
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+
+async def authenticate_user(db: AsyncSession, email: str, password: str) -> User:
+    """Authenticate user with email and password."""
+    result = await db.execute(select(User).where(User.email == email))
+    user: Optional[User] = result.scalar_one_or_none()
+
+    if not user or not user.hashed_password:
+        raise AuthServiceError("Invalid email or password")
+
+    if not verify_password(password, user.hashed_password):
+        raise AuthServiceError("Invalid email or password")
+
     return user

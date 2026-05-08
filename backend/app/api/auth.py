@@ -9,12 +9,14 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.auth import LogoutResponse, UserResponse
+from app.schemas.auth import LoginRequest, LogoutResponse, SignupRequest, UserResponse
 from app.services.auth_service import (
     AuthServiceError,
+    authenticate_user,
     build_google_auth_url,
     exchange_code_for_tokens,
     fetch_token_info,
+    signup_user,
     upsert_google_user,
     validate_google_user,
 )
@@ -24,6 +26,72 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 def _is_secure_cookie() -> bool:
     return settings.ENVIRONMENT.lower() != "development"
+
+
+@router.post("/signup", response_model=UserResponse)
+async def signup(
+    signup_data: SignupRequest,
+    db: AsyncSession = Depends(get_db),
+) -> UserResponse:
+    try:
+        user = await signup_user(db, signup_data.email, signup_data.password, signup_data.name)
+    except AuthServiceError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "signup_error", "message": str(exc)},
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail={"error": "signup_error", "message": str(exc)},
+        ) from exc
+
+    access_token = create_access_token(user_id=str(user.id), email=user.email)
+
+    response = JSONResponse(UserResponse.model_validate(user).model_dump(mode="json"))
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,
+        secure=_is_secure_cookie(),
+        samesite="lax",
+        max_age=settings.JWT_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+    return response
+
+
+@router.post("/login", response_model=UserResponse)
+async def login(
+    login_data: LoginRequest,
+    db: AsyncSession = Depends(get_db),
+) -> UserResponse:
+    try:
+        user = await authenticate_user(db, login_data.email, login_data.password)
+    except AuthServiceError as exc:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": "auth_error", "message": str(exc)},
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail={"error": "auth_error", "message": str(exc)},
+        ) from exc
+
+    access_token = create_access_token(user_id=str(user.id), email=user.email)
+
+    response = JSONResponse(UserResponse.model_validate(user).model_dump(mode="json"))
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,
+        secure=_is_secure_cookie(),
+        samesite="lax",
+        max_age=settings.JWT_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+    return response
 
 
 @router.get("/google/login")

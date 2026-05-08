@@ -1,13 +1,13 @@
 import type { FormEvent } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Components } from 'react-markdown'
 import ReactMarkdown from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import 'katex/dist/katex.min.css'
+import { AuthForm } from './components/auth/AuthForm'
 import {
-  GOOGLE_LOGIN_URL,
   createChatSession,
   deleteChatSession,
   getChatSession,
@@ -40,6 +40,8 @@ function App() {
   const [error, setError] = useState<string | null>(null)
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [editingTitle, setEditingTitle] = useState('')
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const skipNextAutoScrollRef = useRef(false)
 
   const mapApiMessages = (apiMessages: Array<{ id: string; role: 'user' | 'assistant'; content: string }>) =>
     apiMessages.map((item) => ({
@@ -48,9 +50,22 @@ function App() {
       text: item.content,
     }))
 
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  useEffect(() => {
+    if (skipNextAutoScrollRef.current) {
+      skipNextAutoScrollRef.current = false
+      return
+    }
+    scrollToBottom()
+  }, [messages])
+
   const loadSession = async (sessionId: string) => {
     const detail = await getChatSession(sessionId)
     setActiveSessionId(detail.id)
+    skipNextAutoScrollRef.current = true
     setMessages(mapApiMessages(detail.messages))
   }
 
@@ -293,17 +308,23 @@ function App() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-violet-950 text-slate-100">
         <div className="mx-auto flex min-h-screen max-w-4xl items-center justify-center px-4">
-          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/5 p-8 shadow-2xl shadow-black/20 backdrop-blur-xl">
-            <h1 className="text-3xl font-semibold tracking-tight text-white">Amzur AI Chat</h1>
-            <p className="mt-3 text-sm leading-6 text-slate-300">
-              Sign in with your amzur.com Google account to continue.
-            </p>
-            <a
-              href={GOOGLE_LOGIN_URL}
-              className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-2xl bg-white px-5 text-sm font-semibold text-slate-900 transition hover:bg-slate-100"
-            >
-              Continue with Google
-            </a>
+          <div className="flex flex-col items-center gap-4">
+            <AuthForm
+              onAuthSuccess={() => {
+                void getCurrentUser().then((user) => {
+                  setCurrentUser(user)
+                  if (user) {
+                    void loadSessions()
+                  }
+                })
+              }}
+              onAuthError={(err) => setError(err)}
+            />
+            {error && (
+              <div className="w-full max-w-md rounded-lg border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+                {error}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -427,7 +448,10 @@ function App() {
 
           <div className="flex min-h-[65vh] max-h-[calc(100vh-6.75rem)] min-w-0 flex-col">
             <section className="flex-1 overflow-hidden rounded-3xl border border-white/10 bg-slate-900/70 p-4 shadow-inner shadow-black/20">
-              <div className="flex h-full flex-col gap-4 overflow-y-auto pr-2 pb-4 text-justify" style={{ minHeight: '380px' }}>
+              <div
+                className="flex h-full flex-col gap-4 overflow-y-auto pr-2 pt-8 pb-4 text-justify"
+                style={{ minHeight: '380px', scrollPaddingTop: '2rem' }}
+              >
                 {messages.length === 0 ? (
                   <div className="mx-auto mt-24 max-w-xl text-center text-slate-400">
                     {activeSessionId
@@ -436,10 +460,10 @@ function App() {
                   </div>
                 ) : null}
 
-                {messages.map((message) => (
+                {messages.map((message, index) => (
                   <div
                     key={message.id}
-                    className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'} ${index === 0 ? 'mt-2' : ''}`}
                   >
                     <div
                       className={`max-w-[85%] rounded-3xl px-5 py-4 text-sm leading-7 shadow-xl shadow-black/20 transition-all duration-200 ${
@@ -464,6 +488,7 @@ function App() {
                     </div>
                   </div>
                 ))}
+                <div ref={messagesEndRef} />
               </div>
             </section>
 
